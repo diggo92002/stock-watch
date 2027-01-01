@@ -58,7 +58,7 @@ jobs:
       - name: 只挑網頁需要的檔案
         run: |
           mkdir -p _site/data
-          cp index.html sw.js _site/
+          cp index.html sw.js icon-180.png _site/
           cp data/stocks.json data/dividends.json data/etf.json _site/data/
 
       - uses: actions/upload-pages-artifact@v5
