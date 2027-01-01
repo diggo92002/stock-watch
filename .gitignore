@@ -1,0 +1,24 @@
+# 可救回的刪除區與備份
+預備刪除/
+*-備份-*
+
+# 只留在自己電腦的工作筆記
+CLAUDE.md
+PLAN.md
+HANDOFF.md
+.claude/
+
+# 金鑰與環境設定
+.env
+.env.*
+*.key
+*.pem
+credentials*.json
+
+# 產生的檔案
+_site/
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
+node_modules/
