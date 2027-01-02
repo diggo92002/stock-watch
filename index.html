@@ -40,6 +40,9 @@ h3{font-size:16px;margin:0}
 .tag{display:inline-block;background:var(--notebg);color:var(--note);border-radius:6px;padding:0 6px;font-size:13px;font-weight:600}.tag.ok{background:#e3efe6;color:#1b5e43}.tag.hit{background:#fbe4e0;color:#a93226}
 .name{color:var(--sub);font-size:14px;font-weight:400}.gain{white-space:nowrap}.gain b{font-size:16px}
 .acts{display:flex;gap:6px}
+.plans td{vertical-align:middle;white-space:nowrap}.plans td:first-child{white-space:normal}.plans button:not(.code){min-height:36px;padding:0 9px;font-size:14px}.plans .sumrow td{font-weight:700}
+.prow{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,.8fr) minmax(0,.9fr) auto;gap:8px;align-items:end}.prow label.f{margin:4px 0}.prow input{margin-top:4px;padding:0 8px}.prow button{margin-bottom:4px}
+.mini{grid-column:1/-1}.mini:empty{display:none}.mini svg{display:block;width:100%;height:44px;fill:none}.mini .avg{color:#8f5600;font-size:12px;text-align:right}.ex b{color:var(--text);font-size:15px}
 .etf{padding:12px 0;border-bottom:1px solid var(--line)}.etf:last-child{border-bottom:0}.etf .head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .stats{display:grid;grid-template-columns:1.15fr .85fr 1.1fr 1.25fr;gap:6px;margin-top:6px}.stats span{display:block;color:var(--sub);font-size:12px;white-space:nowrap}.stats b{font-size:15px;font-weight:600;white-space:nowrap}.stats>:nth-child(n+2){text-align:right}.stats>:last-child b{font-weight:700;font-size:16px}
 .folds>details{border-bottom:1px solid var(--line)}.folds>details:last-child{border-bottom:0}
@@ -57,7 +60,7 @@ label.f{display:block;margin:10px 0;color:var(--sub);font-size:14px}label.f inpu
 .lots{display:grid;grid-template-columns:1fr auto 1fr auto;gap:8px;align-items:center;margin:6px 0}
 .err{color:#a93226;font-size:14px;min-height:21px;margin:4px 0}
 dialog{border:0;border-radius:16px;padding:16px;width:min(560px,96vw);max-height:94dvh;color:var(--text);overflow:auto}dialog:focus{outline:none}dialog::backdrop{background:#0006}dialog h2{margin-top:0}
-.act{position:sticky;bottom:-16px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:12px -16px -16px;padding:10px 16px;background:#fff;border-top:1px solid var(--line)}.act .chk{min-height:40px}
+.act{position:sticky;bottom:-16px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:12px -16px -16px;padding:10px 16px;background:#fff;border-top:1px solid var(--line)}.act .chk{min-height:40px;white-space:nowrap;flex:none;margin-right:auto}
 .bar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.bar button{min-height:40px;padding:0 12px;background:none;border-color:var(--line);color:var(--sub);font-size:14px}.bar button[aria-pressed=true]{background:var(--soft);border-color:var(--main);color:var(--main)}.bar i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}.bar [aria-pressed=false] i{opacity:.35}
 .read{display:flex;align-items:center;gap:8px;min-height:42px;font-size:13px;line-height:1.45;color:var(--sub)}.read>span{flex:1}.read b{color:var(--text)}
 #plot{height:290px;margin-bottom:10px}#plot svg{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair;overflow:hidden}#plot text{font:12px "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;fill:var(--sub)}#plot .lab{paint-order:stroke;stroke:#fff;stroke-width:4px;font-weight:600}#plot .empty{display:grid;place-items:center;height:100%}
@@ -141,20 +144,37 @@ function pastYear(c,div,list,today){
 // 合計時不可把「不明」當成 0：全部不明回傳 v＝null；部分不明 part＝true，畫面標「至少」
 function total(list){const ok=list.filter(v=>v!=null);return {v:list.length&&!ok.length?null:sum(ok,v=>v),part:ok.length>0&&ok.length<list.length}}
 const TIMES={month:12,two:6,quarter:4,half:2,year:1};
+// 預計買進：依日期排；約需＝現價 × 股數＋手續費，沒有現價回傳 null
+const planOrder=(a,b)=>a.date.localeCompare(b.date)||a.c.localeCompare(b.c)||a.id-b.id;
+const planCost=(price,n)=>price>0?price*n+feeOf(price*n):null;
+// 台股平日休市日（證交所公告的 116 年開休市日期，2027-01-02 查詢）；每年要補下一年，沒列到的年度不算天數。臨時停市（颱風）不在內
+const CLOSED={2027:'01-01 02-02 02-03 02-04 02-05 02-08 02-09 02-10 03-01 04-05 04-06 04-30 06-09 09-15 09-28 10-11 10-25 12-24 12-31'.split(' ')};
+// 明天起到除息日（含）有幾個交易日；今天除息＝0
+function tradingDays(from,to){
+  if(to<from)return null;
+  let n=0;
+  for(let t=Date.parse(from)+864e5;t<=Date.parse(to);t+=864e5){
+    const d=new Date(t), x=d.toISOString().slice(0,10), off=CLOSED[x.slice(0,4)];
+    if(!off)return null;
+    if(d.getUTCDay()%6&&!off.includes(x.slice(5)))n++;
+  }
+  return n;
+}
 // 讀進來的資料一律整理過；看不懂的紀錄丟掉並計數，不讓壞資料進到計算
 function tidy(raw){
   if(!raw||typeof raw!=='object'||!Array.isArray(raw.trades)||!Array.isArray(raw.watch))throw new Error('這不是存股看盤的備份檔');
   let bad=0;const ok=(v)=>{if(!v)bad++;return v}, code=c=>String(c??'').normalize('NFKC').trim().toUpperCase();
   // 編號要保留原本的，畫面上的按鈕靠它找紀錄；沒有編號或重複時才給新的
-  const used=new Set();let top=Math.max(0,...[...raw.trades,...(Array.isArray(raw.alerts)?raw.alerts:[])].map(x=>Number.isSafeInteger(x?.id)?x.id:0));
+  const used=new Set();let top=Math.max(0,...[...raw.trades,...(Array.isArray(raw.alerts)?raw.alerts:[]),...(Array.isArray(raw.plans)?raw.plans:[])].map(x=>Number.isSafeInteger(x?.id)?x.id:0));
   const idOf=x=>{const i=Number.isSafeInteger(x?.id)&&x.id>0&&!used.has(x.id)?x.id:++top;used.add(i);return i};
   const trades=raw.trades.map(t=>({id:idOf(t),c:code(t?.c),side:t?.side,date:String(t?.date??''),shares:num(t?.shares),price:num(t?.price),fee:num(t?.fee),tax:num(t?.tax)}))
     .filter(t=>ok(okCode(t.c)&&(t.side==='buy'||t.side==='sell')&&okDate(t.date)&&Number.isInteger(t.shares)&&t.shares>0&&t.price>=0&&t.fee>=0&&t.tax>=0));
   const watch=[...new Set(raw.watch.map(code))].filter(c=>ok(okCode(c)));
   const alerts=(Array.isArray(raw.alerts)?raw.alerts:[]).map(a=>({id:idOf(a),c:code(a?.c),dir:a?.dir,price:num(a?.price),hit:String(a?.hit??'').slice(0,16)})).filter(a=>ok(okCode(a.c)&&(a.dir==='low'||a.dir==='high')&&a.price>0));
+  const plans=(Array.isArray(raw.plans)?raw.plans:[]).map(p=>({id:idOf(p),c:code(p?.c),date:String(p?.date??''),shares:num(p?.shares)})).filter(p=>ok(okCode(p.c)&&okDate(p.date)&&Number.isInteger(p.shares)&&p.shares>0));
   const h=raw.etf||{}, sim={};
   Object.entries(raw.sim||{}).forEach(([c,n])=>{if(okCode(c)&&Number.isInteger(n)&&n>=0)sim[c]=n});
-  return {data:{v:1,trades,watch,alerts,sim,etf:{groups:Array.isArray(h.groups)?h.groups.map(String):null,hide:(Array.isArray(h.hide)?h.hide:[]).map(code).filter(okCode)}},bad};
+  return {data:{v:1,trades,watch,alerts,plans,sim,etf:{groups:Array.isArray(h.groups)?h.groups.map(String):null,hide:(Array.isArray(h.hide)?h.hide:[]).map(code).filter(okCode)}},bad};
 }
 const reached=(a,v)=>v>0&&(a.dir==='low'?v<=a.price:v>=a.price);
 /* ==== 純計算 結束 ==== */
@@ -172,7 +192,7 @@ const BELL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 
 
 /* ---- 這支手機的資料 ---- */
 const KEY='存股看盤-資料', PREF='存股看盤-設定', UNDO='存股看盤-匯入前', BROKEN='存股看盤-損壞備份';
-const blank=()=>({v:1,trades:[],watch:[],alerts:[],sim:{},etf:{groups:null,hide:[]}});
+const blank=()=>({v:1,trades:[],watch:[],alerts:[],plans:[],sim:{},etf:{groups:null,hide:[]}});
 const read=k=>{try{return localStorage.getItem(k)}catch{return null}}, write=(k,v)=>{try{localStorage.setItem(k,v);return true}catch{return false}};
 let db=blank(), note='', pref={};
 try{pref=JSON.parse(read(PREF))||{}}catch{}
@@ -185,7 +205,7 @@ function load(){
 }
 // 改之前先讀最新的，避免同時開兩個分頁時互相蓋掉
 function change(f){load();f(db);if(!write(KEY,JSON.stringify(db))){toast('沒有存成功：這個瀏覽器不允許儲存資料或空間已滿',6000);load();render();return false}render();return true}
-const newId=()=>Math.max(0,...db.trades.map(x=>x.id),...db.alerts.map(x=>x.id))+1;
+const newId=()=>Math.max(0,...db.trades.map(x=>x.id),...db.alerts.map(x=>x.id),...db.plans.map(x=>x.id))+1;
 addEventListener('storage',e=>{if(e.key===KEY){load();render()}});
 
 /* ---- 公開資料 ---- */
@@ -222,11 +242,11 @@ async function fetchQuotes(codes){
 async function refresh(){
   if(busy){again=true;return false}
   busy=true;last=Date.now();let ok=false;
-  const codes=[...new Set([INDEX,...held().map(x=>x.c),...db.watch,...db.alerts.map(a=>a.c),...(view?[view.c]:[])])].filter(c=>c===INDEX||okCode(c));
+  const codes=[...new Set([INDEX,...held().map(x=>x.c),...db.watch,...db.alerts.map(a=>a.c),...db.plans.map(p=>p.c),...(view?[view.c]:[])])].filter(c=>c===INDEX||okCode(c));
   try{const got=await fetchQuotes(codes);ok=Object.keys(got).length>0;quotes={...quotes,...got}}catch{}
   fails=ok?0:fails+1;busy=false;
   if(ok)checkAlerts();
-  autoRender();loadIndex();if(view)loadChart(true);
+  autoRender();loadDaily();loadIndex();if(view)loadChart(true);
   if(again){again=false;return refresh()}
   return ok;
 }
@@ -240,6 +260,22 @@ function now(c){const q=quotes[c], s=stocks[c];return q&&(!s?.p||q.date>=s.d)?q:
 const whenText=q=>!q?'':q.date===today()&&q.time&&q.time<'13:30'?'盤中 '+q.time.slice(0,5):'收盤 '+q.date.slice(5);
 
 /* ---- 看板 ---- */
+// 持股小圖：近 60 個交易日收盤，虛線是均價
+let daily={};
+function spark(c,avg){
+  const v=(daily[c]||[]).slice(-60).map(b=>b.c);if(v.length<2)return '';
+  const q=now(c);if(q)v[v.length-1]=q.v;
+  const all=avg>0?[...v,avg]:v, lo=Math.min(...all), hi=Math.max(...all), Y=p=>(40-(p-lo)/(hi-lo||1)*36).toFixed(1), col=v.at(-1)>=avg?'#c0392b':'#1b7a43';
+  return `<svg viewBox="0 0 300 44" preserveAspectRatio="none" role="img" aria-label="${esc(c)} 近 60 日走勢與均價 ${price(avg)}">${avg>0?`<path d="M0 ${Y(avg)}H300" stroke="#8f5600" stroke-width="1.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>`:''}<path d="M${v.map((p,i)=>(i/(v.length-1)*300).toFixed(1)+' '+Y(p)).join('L')}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>${avg>0?`<div class="avg">┄ 均價 ${price(avg)}</div>`:''}`;
+}
+// 每檔只抓一次日線，抓不到就不畫，下次更新再試
+const asked=new Set();
+async function loadDaily(){
+  const need=held().map(x=>x.c).filter(c=>!asked.has(c));if(!need.length)return;
+  need.forEach(c=>asked.add(c));
+  await Promise.all(need.map(async c=>{try{daily[c]=(await history(c,true)).bars}catch{asked.delete(c)}}));
+  autoRender();
+}
 let tab=['board','div','etf'].includes(pref.tab)?pref.tab:'board';
 const TABS=[['board','看板'],['div','股利'],['etf','ETF']];
 const opened=new Set(), fold=(k,title,right,body)=>`<details data-fold="${esc(k)}" ${opened.has(k)?'open':''}><summary><h3>${title}</h3><span class="sub">${right}</span></summary>${body}</details>`;
@@ -248,6 +284,11 @@ const codeBtn=c=>`<button class="code" data-act="open" data-c="${esc(c)}">${esc(
 // 頁首已經寫了最新報價的日期，只有日期不同的股票才另外標
 const newest=()=>[quotes[INDEX],...Object.values(quotes)].map(q=>q?.date||'').sort().at(-1)||'';
 const dayWord=d=>!d||d===newest()?'':`<div class="sub">${d===today()?'今日':d.slice(5)}</div>`;
+function exLine(c){
+  const x=nextDividend(c,div,today());if(!x)return '';
+  const n=tradingDays(today(),x.d);
+  return `<div class="sub ex">除息 ${md(x.d)}${n==null?'':n?`・剩 <b>${n}</b> 個交易日`:'・<b>今天</b>'}${x.dated?'':' '+GUESS}</div>`;
+}
 function quoteCell(c){const q=now(c);return `<div class="quote"><b>${price(q?.v)}</b><span class="p">${q?.pct==null?'--':pct(q.pct)}${dayWord(q?.date)}</span></div>`}
 function indexCard(){
   const q=quotes[INDEX];if(!q)return `<div class="card pad sub" id="idx">加權指數　${fails?'抓不到報價':'讀取中…'}</div>`;
@@ -265,14 +306,24 @@ function board(){
   const alerts=[...db.alerts].sort((a,b)=>!!b.hit-!!a.hit||a.c.localeCompare(b.c)||a.price-b.price);
   return indexCard()+`<div class="sum"><div><span>市值</span><b>${list.length?fmt(mv):'--'}</b></div><div><span>${!dated||dated===today()?'今日':dated.slice(5)+' '}損益</span><b class="${cls(Math.round(day))}">${days.length?sg(day):'--'}</b><small class="${cls(day)}">${days.length&&base>0?p2(day/base*100):''}</small></div><div><span>未實現損益</span><b class="${cls(Math.round(gain))}">${priced.length?sg(gain):'--'}</b><small class="${cls(gain)}">${cost?p2(gain/cost*100):''}</small></div></div>`+
   (lost?`<div class="notice">有 ${lost} 檔查不到現價，沒有算進合計。</div>`:'')+
-  `<h2>持股<button data-act="trade">＋ 新增持股</button></h2><div class="card">${list.length?list.map(x=>`<div class="hold" data-act="open" data-c="${esc(x.c)}"><div>${codeBtn(x.c)} <span class="name">${esc(nameOf(x.c))}</span></div>${quoteCell(x.c)}<div class="name">${lot(x.n)}・均 ${price(x.avg)}</div><div class="quote gain"><b>${pl(x.gain)}</b><span class="p">${x.gain==null||!x.cost?'':pct(x.gain/x.cost*100)}</span></div></div>`).join(''):'<div class="empty">還沒有持股。按「新增持股」記下第一筆買進。</div>'}</div>`+
+  `<h2>持股<button data-act="trade">＋ 新增持股</button></h2><div class="card">${list.length?list.map(x=>`<div class="hold" data-act="open" data-c="${esc(x.c)}"><div>${codeBtn(x.c)} <span class="name">${esc(nameOf(x.c))}</span></div>${quoteCell(x.c)}<div class="name">${lot(x.n)}・均 ${price(x.avg)}${planned(x.c)?` <span class="tag">預計 +${lot(planned(x.c))}</span>`:''}</div><div class="quote gain"><b>${pl(x.gain)}</b><span class="p">${x.gain==null||!x.cost?'':pct(x.gain/x.cost*100)}</span></div><div class="mini">${spark(x.c,x.avg)}</div><div class="mini">${exLine(x.c)}</div></div>`).join(''):'<div class="empty">還沒有持股。按「新增持股」記下第一筆買進。</div>'}</div>`+
   (sold?`<div class="card"><div class="row"><span>已實現損益</span><b>${pl(real)}</b></div><div class="row"><span>賺賠總計<span class="sub">（已實現＋未實現，不含股利）</span></span><b>${lost?'--':pl(real+gain)}</b></div></div>`:'')+
   (db.trades.length?`<div class="card">${fold('trades','買賣紀錄',db.trades.length+' 筆',tradeList(db.trades))}</div>`:'')+
-  `<h2>自選股<span class="acts">${db.watch.length>1?'<button data-act="sort">排序</button>':''}<button data-act="watch">＋ 新增</button></span></h2><div class="card">${db.watch.length?db.watch.map(c=>`<div class="row"><div style="flex:1">${codeBtn(c)}<div class="sub">${esc(nameOf(c))}</div></div>${quoteCell(c)}<button class="icon" data-act="alert" data-c="${esc(c)}" aria-label="${esc(c)} 設定到價提醒">${BELL}</button></div>`).join(''):'<div class="empty">還沒有自選股</div>'}</div>`+
+  `<h2>預計買進<button data-act="plan">＋ 新增</button></h2><div class="card">${db.plans.length?planTable(db.plans,true):'<div class="empty">尚無預計買進</div>'}</div>`+
+  `<h2>自選股<span class="acts">${db.watch.length>1?'<button data-act="sort">排序</button>':''}<button data-act="watch">＋ 新增</button></span></h2><div class="card">${db.watch.length?db.watch.map(c=>`<div class="row"><div style="flex:1">${codeBtn(c)}<div class="sub">${esc(nameOf(c))}</div>${exLine(c)}</div>${quoteCell(c)}<button class="icon" data-act="alert" data-c="${esc(c)}" aria-label="${esc(c)} 設定到價提醒">${BELL}</button></div>`).join(''):'<div class="empty">還沒有自選股</div>'}</div>`+
   `<h2>到價提醒${canNotify()&&Notification.permission!=='granted'?'<button data-act="notify">開啟瀏覽器通知</button>':''}</h2><div class="card">${alerts.length?alerts.map(alertRow).join(''):'<div class="empty">點自選股的鈴鐺，或打開個股按「提醒價」設定</div>'}</div><div class="sub">只有這個網頁開著時才會檢查與通知。</div>`+
   `<h2>備份</h2><div class="card pad"><div class="foot" style="margin:0"><button data-act="export">匯出備份</button><button data-act="import">匯入備份</button>${read(UNDO)?'<button data-act="undo">復原成匯入前</button>':''}</div><div class="sub" style="margin-top:8px">紀錄只存在這支手機的瀏覽器，不會上傳。清除瀏覽器資料就會不見，請定期匯出備份。報價來自鉅亨網，股利來自證交所與櫃買中心，僅供記帳參考。</div></div>`;
 }
 const tradeList=list=>[...list].sort((a,b)=>-order(a,b)).map(t=>`<div class="row"><div><b>${esc(t.c)}</b> ${esc(nameOf(t.c))}<div class="sub">${t.date}・${t.side==='buy'?'買進':'賣出'} ${lot(t.shares)} × ${price(t.price)}</div><div class="sub">手續費 ${fmt(t.fee)}${t.side==='sell'?'・交易稅 '+fmt(t.tax):''}</div></div><button data-act="edit" data-id="${t.id}">編輯</button></div>`).join('');
+
+const planned=c=>sum(db.plans.filter(p=>p.c===c),p=>p.shares);
+// all＝看板用，列出股票與合計；否則是單一個股的清單
+function planTable(list,all){
+  const rows=[...list].sort(planOrder), cost=total(rows.map(p=>planCost(now(p.c)?.v,p.shares)));
+  return `<table class="plans"><thead><tr><th>${all?'股票・日期':'預計日期'}</th><th>張數</th><th>約需（元）</th><th></th></tr></thead><tbody>${rows.map(p=>{
+    const v=planCost(now(p.c)?.v,p.shares), due=p.date<=today()?` <span class="tag hit">${p.date<today()?'已過期':'今天'}</span>`:'';
+    return `<tr><td>${all?`${codeBtn(p.c)}<div class="name">${esc(nameOf(p.c))}</div><div class="sub">${md(p.date)}${due}</div>`:md(p.date)+due}</td><td>${lot(p.shares)}</td><td>${v==null?'--':fmt(v)}</td><td><button data-act="bought" data-id="${p.id}">買了</button> <button data-act="planedit" data-id="${p.id}">改</button></td></tr>`}).join('')}${all&&rows.length>1?`<tr class="sumrow"><td>合計</td><td>${lot(sum(rows,p=>p.shares))}</td><td>${cost.v==null?'--':(cost.part?'至少 ':'')+fmt(cost.v)}</td><td></td></tr>`:''}</tbody></table>`;
+}
 
 /* ---- 股利 ---- */
 const GUESS='<span class="tag">推估</span>', yuan=v=>v==null?'--':fmt(v)+' 元';
@@ -299,7 +350,7 @@ function dividends(){
   const sure=mine.every(x=>x.sure), miss=mine.some(x=>x.v==null), none=codes.filter(c=>!all.some(x=>x.c===c));
   const year=codes.map(c=>({c,rows:pastYear(c,div,db.trades,today())})), got=total(year.flatMap(x=>x.rows).filter(r=>r.n>0).map(r=>r.got)), atLeast=x=>x.part?'至少 ':'';
   return (!month?'<div class="card pad">目前查不到即將除息的股票。</div>':
-  (own?`<div class="card pad"><div class="line"><h3>目前持股可領股利</h3><span class="big">${mine.length?(miss?'--':(sure?'':'約 ')+yuan(sum(mine,x=>x.n*x.v))):''}</span></div>${mine.length?`<table><thead><tr><th>股票</th><th>除息日</th><th>持股 × 每股</th><th>可領（元）</th></tr></thead><tbody>${mine.map(x=>`<tr><td><b>${esc(x.c)}</b><div class="sub">${esc(nameOf(x.c))}</div></td><td style="white-space:nowrap">${md(x.d)}${x.dated?'':'<br>'+GUESS}</td><td${x.n>1000&&x.n%1000?'':' style="white-space:nowrap"'}>${lot(x.n)} × ${price(x.v,4)}${x.sure?'':'<br>'+GUESS}</td><td><b>${x.v==null?'--':fmt(x.n*x.v)}</b></td></tr>`).join('')}</tbody></table><div class="sub" style="margin-top:6px">${sure?'':'「推估」＝尚未公告，依上次配息估算。'}未扣補充保費與匯費。</div>`:`<div class="empty">${m} 月沒有可領股利的持股</div>`}</div>`:'<div class="notice">還沒有持股，先用自選股試算。</div>')+
+  (own?`<div class="card pad"><div class="line"><h3>目前持股可領股利</h3><span class="big">${mine.length?(miss?'--':(sure?'':'約 ')+yuan(sum(mine,x=>x.n*x.v))):''}</span></div>${mine.length?`<table><thead><tr><th>股票</th><th>除息日</th><th>持股 × 每股</th><th>可領（元）</th></tr></thead><tbody>${mine.map(x=>`<tr><td><b>${esc(x.c)}</b><div class="sub">${esc(nameOf(x.c))}</div></td><td style="white-space:nowrap">${md(x.d)}${tradingDays(today(),x.d)==null?'':`<div class="sub">剩 ${tradingDays(today(),x.d)} 交易日</div>`}${x.dated?'':GUESS}</td><td${x.n>1000&&x.n%1000?'':' style="white-space:nowrap"'}>${lot(x.n)} × ${price(x.v,4)}${x.sure?'':'<br>'+GUESS}</td><td><b>${x.v==null?'--':fmt(x.n*x.v)}</b></td></tr>`).join('')}</tbody></table><div class="sub" style="margin-top:6px">${sure?'':'「推估」＝尚未公告，依上次配息估算。'}未扣補充保費與匯費。</div>`:`<div class="empty">${m} 月沒有可領股利的持股</div>`}</div>`:'<div class="notice">還沒有持股，先用自選股試算。</div>')+
   `<div class="card pad"><h3>股利試算・${label}即將除息（${m} 月）</h3>${soon.map(simRow).join('')}<div class="line" style="padding:10px 0"><b>試算小計</b><span class="big" id="simSoon">${simTotal(soon)}</span></div>${help('h-sim','輸入想持有的總張數與零股，算出這次可領的股利，要在除息日前一個交易日買進才領得到。預設帶入目前持股，不會變成買賣紀錄。兩格都清空就恢復成目前持股。')}</div>`+
   (later.length?`<div class="card">${fold('later','股利試算・之後才除息',later.length+' 檔',later.map(simRow).join('')+`<div class="line" style="padding:10px 0"><b>試算小計</b><span class="big" id="simLater">${simTotal(later)}</span></div>`)}</div>`:''))+
   (none.length?`<div class="notice">尚未公告，也沒有足夠紀錄可推估：${none.map(c=>esc(c+' '+nameOf(c))).join('、')}</div>`:'')+
@@ -453,7 +504,7 @@ function detailLots(){
 function show(html){view=null;hover=false;const d=$('#dlg');d.innerHTML=html;if(!d.open)d.showModal();d.focus({preventScroll:true});d.scrollTop=0}
 function detail(c){
   const has=db.trades.some(t=>t.c===c), on=db.watch.includes(c);
-  show(`<h2 id="dhead"></h2><div class="bar" id="dbar"></div><div class="read"><span id="read"></span><button id="latest" data-act="latest" hidden>最新</button></div><div id="plot"></div><div id="dtable"></div><div class="act">${has?`<label class="chk"><input type="checkbox" data-dates ${pref.dates!==false?'checked':''}>顯示日期</label>`:''}${c===INDEX?'':`${has?'':`<button data-act="star" data-c="${esc(c)}">${on?'移出自選':'加入自選'}</button>`}<button data-act="alert" data-c="${esc(c)}">提醒價</button><button data-act="${has?'edits':'trade'}" data-c="${esc(c)}">${has?'編輯':'買進'}</button>`}<button class="solid" data-act="close">關閉</button></div>`);
+  show(`<h2 id="dhead"></h2><div class="bar" id="dbar"></div><div class="read"><span id="read"></span><button id="latest" data-act="latest" hidden>最新</button></div><div id="plot"></div><div id="dtable"></div>${db.plans.some(p=>p.c===c)?'<h2>預計買進</h2>'+planTable(db.plans.filter(p=>p.c===c)):''}<div class="act">${has?`<label class="chk"><input type="checkbox" data-dates ${pref.dates!==false?'checked':''}>顯示日期</label>`:''}${c===INDEX?'':`${has?'':`<button data-act="star" data-c="${esc(c)}">${on?'移出自選':'加入自選'}</button>`}<button data-act="alert" data-c="${esc(c)}">提醒價</button><button data-act="plan" data-c="${esc(c)}">預計買</button><button data-act="${has?'edits':'trade'}" data-c="${esc(c)}">${has?'編輯':'買進'}</button>`}<button class="solid" data-act="close">關閉</button></div>`);
   view={c,mode:pref.mode==='day'?'day':'now',cache:{},data:null,pin:{}};
   detailBar();loadChart();
   if(!quotes[c])refresh();
@@ -484,16 +535,16 @@ function bindStock(f,done){
   i.focus();
 }
 const codeIn=v=>{const q=half(v).toUpperCase();if(okCode(q)&&(stocks[q]||quotes[q]))return q;const r=Object.entries(stocks).filter(([,x])=>x.n.toUpperCase()===q);return r.length===1?r[0][0]:''};
-function tradeForm(c,id){
-  const old=db.trades.find(t=>t.id===id), t=old||{c:c||'',side:'buy',date:today(),shares:0,price:null,fee:0,tax:0};
+function tradeForm(c,id,plan){
+  const old=db.trades.find(t=>t.id===id), t=old||{c:c||'',side:'buy',date:today(),shares:plan?.shares||0,price:null,fee:0,tax:0};
   show(`<h2>${old?'編輯紀錄':'新增買賣'}${t.c?'<span class="sub">'+title(t.c)+'</span>':''}</h2><form novalidate>${stockField(t.c)}
-  <div class="bar" role="group" aria-label="買賣別">${[['buy','買進'],['sell','賣出']].map(([k,n])=>`<button type="button" data-side="${k}" aria-pressed="${t.side===k}" style="flex:1">${n}</button>`).join('')}</div>
+  <div class="bar" role="group" aria-label="買賣別"${plan?' hidden':''}>${[['buy','買進'],['sell','賣出']].map(([k,n])=>`<button type="button" data-side="${k}" aria-pressed="${t.side===k}" style="flex:1">${n}</button>`).join('')}</div>
   <label class="f">成交日期<input name="date" type="date" max="${today()}" value="${t.date}"></label>
   <div class="two"><label class="f">張數<input name="l" inputmode="numeric" placeholder="0" value="${Math.floor(t.shares/1000)||''}"></label><label class="f">零股<input name="s" inputmode="numeric" placeholder="0" value="${t.shares%1000||''}"></label></div>
   <label class="f">成交價格<input name="price" inputmode="decimal" value="${t.price??''}"></label>
   <div class="two"><label class="f">手續費（自動試算，可修改）<input name="fee" inputmode="numeric" value="${old?t.fee:''}"></label><label class="f" id="taxBox">交易稅（自動試算，可修改）<input name="tax" inputmode="numeric" value="${old?t.tax:''}"></label></div>
   <div class="line"><span class="sub">金額</span><b id="total">--</b></div><div class="err" role="alert"></div>
-  <div class="act">${old?`<button type="button" class="del" data-act="drop" data-id="${id}" style="margin-right:auto">刪除</button>`:''}<button type="button" data-act="${old||t.c?'back':'close'}" data-c="${esc(t.c)}">取消</button><button class="solid">儲存</button></div></form>`);
+  <div class="act">${old?`<button type="button" class="del" data-act="drop" data-id="${id}" style="margin-right:auto">刪除</button>`:''}<button type="button" data-act="${!plan&&(old||t.c)?'back':'close'}" data-c="${esc(t.c)}">取消</button><button class="solid">儲存</button></div></form>`);
   const f=$('#dlg form'), e=f.elements;let side=t.side;
   const val=()=>({c:t.c||codeIn(e.c.value),n:whole(e.l.value)*1000+whole(e.s.value),p:dec(e.price.value),date:e.date.value});
   // 金額和自動試算的一樣，就當作沒改過，之後股數或價格變動時會跟著重算
@@ -514,7 +565,9 @@ function tradeForm(c,id){
     if(isNaN(fee)||isNaN(tax))return '手續費與交易稅請填整數';
     const r={id:old?old.id:newId(),c:v.c,side,date:v.date,shares:v.n,price:v.p,fee,tax}, next=[...db.trades.filter(x=>x.id!==r.id),r], o=oversold(next);
     if(o)return o.id===r.id?`賣出超過持有：${o.date} 只有 ${lot(position(next.filter(x=>x.id!==r.id),v.c,nextDay(o.date)).n)}`:`這樣改，${o.date} 那筆賣出會超過持有`;
-    if(!change(d=>{d.trades=[...d.trades.filter(x=>x.id!==r.id),r]}))return '沒有存成功';
+    if(!change(d=>{d.trades=[...d.trades.filter(x=>x.id!==r.id),r];
+      // 買不到預計的股數時，剩下的留著
+      if(plan)d.plans=d.plans.flatMap(p=>p.id!==plan.id?[p]:p.shares>r.shares?[{...p,shares:p.shares-r.shares}]:[])}))return '沒有存成功';
     toast('已儲存');old?edits(v.c):$('#dlg').close();refresh();
   });
 }
@@ -532,6 +585,32 @@ function watchForm(){
 }
 function star(c){const on=db.watch.includes(c);if(change(d=>{d.watch=on?d.watch.filter(x=>x!==c):[...d.watch.filter(x=>x!==c),c]})){toast(on?`${c} 已移出自選`:`${c} 已加入自選`);if(!on)refresh()}}
 function sortForm(){show(`<h2>調整自選股順序</h2>${db.watch.map((c,i)=>`<div class="row"><div style="flex:1"><b>${esc(c)}</b><div class="sub">${esc(nameOf(c))}</div></div><button class="icon" data-act="move" data-c="${esc(c)}" data-k="-1" ${i?'':'disabled'} aria-label="${esc(c)} 上移">↑</button><button class="icon" data-act="move" data-c="${esc(c)}" data-k="1" ${i<db.watch.length-1?'':'disabled'} aria-label="${esc(c)} 下移">↓</button><button class="del" data-act="unwatch" data-c="${esc(c)}">移除</button></div>`).join('')||'<div class="empty">沒有自選股</div>'}<div class="act"><button class="solid" data-act="close">完成</button></div>`)}
+
+/* ---- 預計買進 ---- */
+function planForm(c,id){
+  const old=db.plans.find(p=>p.id===id), code=old?.c||c||'';
+  const row=(p,i)=>`<div class="prow"><label class="f">日期<input name="date" type="date" value="${p?.date||today()}"></label><label class="f">張數<input name="l" inputmode="numeric" placeholder="0" value="${p?Math.floor(p.shares/1000)||'':''}"></label><label class="f">零股<input name="s" inputmode="numeric" placeholder="0" value="${p?p.shares%1000||'':''}"></label>${i?'<button type="button" class="icon" data-unrow aria-label="移除這一筆">✕</button>':old?'':'<span style="width:44px"></span>'}</div>`;
+  show(`<h2>${old?'修改預計買進':'新增預計買進'}${code?'<span class="sub">'+title(code)+'</span>':''}</h2><form novalidate>${stockField(code)}<div id="prows">${row(old,0)}</div>${old?'':'<button type="button" data-more>＋ 增加日期</button>'}<div class="err" role="alert"></div><div class="act">${old?`<button type="button" class="del" data-act="plandrop" data-id="${id}" style="margin-right:auto">刪除</button>`:''}<button type="button" data-act="close">取消</button><button class="solid">儲存</button></div></form>`);
+  const f=$('#dlg form');
+  f.addEventListener('click',e=>{
+    if(e.target.closest('[data-more]')){$('#prows').insertAdjacentHTML('beforeend',row(null,1));f.querySelector('.err').textContent=''}
+    e.target.closest('[data-unrow]')?.closest('.prow').remove();
+  });
+  bindStock(f);
+  submit(()=>{
+    const s=code||codeIn(f.elements.c.value);
+    if(!s)return '找不到這檔股票，請從建議清單點選';
+    const add=[...f.querySelectorAll('.prow')].map(r=>({date:r.querySelector('[name=date]').value,shares:whole(r.querySelector('[name=l]').value)*1000+whole(r.querySelector('[name=s]').value)}));
+    if(add.some(p=>!okDate(p.date)))return '請填預計日期';
+    if(add.some(p=>!(p.shares>0)))return '請填張數或零股（整數）';
+    if(!change(d=>{if(old)d.plans=d.plans.filter(p=>p.id!==old.id);add.forEach((p,i)=>d.plans.push({id:old&&!i?old.id:Math.max(newId(),...d.plans.map(x=>x.id+1)),c:s,...p}))}))return '沒有存成功';
+    toast('已儲存');$('#dlg').close();refresh();
+  });
+}
+function dropPlan(id){
+  const p=db.plans.find(x=>x.id===id);if(!p)return;
+  ask(`刪除 ${title(p.c)} ${p.date} 的預計買進（${lot(p.shares)}）？`,'刪除',()=>{if(change(d=>{d.plans=d.plans.filter(x=>x.id!==id)})){toast('已刪除');$('#dlg').close()}},()=>planForm(p.c,id));
+}
 
 /* ---- 到價提醒 ---- */
 const canNotify=()=>'Notification' in window&&'serviceWorker' in navigator&&isSecureContext;
@@ -565,7 +644,7 @@ function exportFile(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'存股看盤',time:stamp(Date.now()).join(' '),...db},null,2)],{type:'application/json'}));
   a.download=`存股看盤-備份-${today().replace(/-/g,'')}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);toast('已匯出備份');
 }
-const count=d=>`買賣紀錄 ${d.trades.length} 筆、自選股 ${d.watch.length} 檔、提醒 ${d.alerts.length} 個`;
+const count=d=>`買賣紀錄 ${d.trades.length} 筆、預計買進 ${d.plans.length} 筆、自選股 ${d.watch.length} 檔、提醒 ${d.alerts.length} 個`;
 function importFile(){
   const i=document.createElement('input');i.type='file';i.accept='.json,application/json';
   i.onchange=async()=>{
@@ -594,6 +673,8 @@ const ACT={
   watch:watchForm, sort:sortForm, star:b=>{const v=view?.c;star(b.dataset.c);if(v)detail(v)},
   move:b=>{const c=b.dataset.c;change(d=>{const i=d.watch.indexOf(c), j=i+ +b.dataset.k;if(i>=0&&d.watch[j])[d.watch[i],d.watch[j]]=[d.watch[j],d.watch[i]]});sortForm()}, unwatch:b=>{star(b.dataset.c);sortForm()},
   alert:b=>alertForm(b.dataset.c),
+  plan:b=>planForm(b.dataset.c), planedit:b=>planForm('',+b.dataset.id), plandrop:b=>dropPlan(+b.dataset.id),
+  bought:b=>{const p=db.plans.find(x=>x.id===+b.dataset.id);if(p)tradeForm(p.c,undefined,p)},
   unalert:b=>{const a=db.alerts.find(x=>x.id===+b.dataset.id);if(a&&change(d=>{d.alerts=d.alerts.filter(x=>x.id!==a.id)})){toast('已刪除提醒');if($('#dlg').open)alertForm(a.c)}},
   rearm:b=>{const a=db.alerts.find(x=>x.id===+b.dataset.id);if(!a)return;if(reached(a,now(a.c)?.v))return toast('現價還在提醒價位，離開後再重新啟用');if(change(d=>{d.alerts.find(x=>x.id===a.id).hit=''})){toast('已重新啟用');if($('#dlg').open)alertForm(a.c)}},
   notify:async()=>{const r=await Notification.requestPermission();toast(r==='granted'?'已開啟通知':'沒有開啟通知，可到瀏覽器的網站設定更改');render()},

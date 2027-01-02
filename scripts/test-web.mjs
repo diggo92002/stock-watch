@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('/* ==== 純計算 開始'), html.indexOf('/* ==== 純計算 結束'));
-const W = new Function(code + ';return {feeOf,taxOf,position,oversold,unrealized,dayGain,nextDividend,pastYear,tidy,reached,yearAgo,total,isNew,onceYield,sortNum}')();
+const W = new Function(code + ';return {feeOf,taxOf,position,oversold,unrealized,dayGain,nextDividend,pastYear,tidy,reached,yearAgo,total,isNew,onceYield,sortNum,planOrder,planCost,tradingDays}')();
 let id = 0;
 const t = (side, date, shares, price, fee = 0, tax = 0, c = '00AA') => ({ id: ++id, c, side, date, shares, price, fee, tax });
 
@@ -107,4 +107,22 @@ test('排序：沒有數值的不論方向都排最後，同值維持原順序',
   assert.equal(go(-1), 'cadeb');
   assert.equal(go(1), 'eadcb');
   assert.equal(list[0][0], 'a');
+});
+test('預計買進：舊備份沒有欄位、壞紀錄丟掉、編號不重複、約需金額', () => {
+  assert.deepEqual(W.tidy({ trades: [], watch: [] }).data.plans, []);
+  const p = { c: '0056', date: '2027-01-08', shares: 2000 };
+  const r = W.tidy({ trades: [t('buy', '2026-01-05', 1000, 20)], watch: [], plans: [p, p, { ...p, shares: 0 }, { ...p, date: '' }] });
+  assert.equal(r.data.plans.length, 2); assert.equal(r.bad, 2);
+  assert.equal(new Set([...r.data.plans, ...r.data.trades].map(x => x.id)).size, 3);
+  assert.deepEqual([{ ...p, id: 1, date: '2027-02-01' }, { ...p, id: 2 }].sort(W.planOrder).map(x => x.id), [2, 1]);
+  assert.equal(W.planCost(30, 2000), 60085);
+  assert.equal(W.planCost(undefined, 2000), null);
+});
+test('除息倒數：只算交易日，跳過週末與休市日，沒有休市表的年度不算', () => {
+  assert.equal(W.tradingDays('2027-01-02', '2027-01-04'), 1);
+  assert.equal(W.tradingDays('2027-01-04', '2027-01-04'), 0);
+  assert.equal(W.tradingDays('2027-02-01', '2027-02-11'), 1); // 春節
+  assert.equal(W.tradingDays('2027-01-02', '2027-01-22'), 15);
+  assert.equal(W.tradingDays('2027-12-30', '2028-01-05'), null);
+  assert.equal(W.tradingDays('2027-01-05', '2027-01-04'), null);
 });
